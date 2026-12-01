@@ -34,3 +34,33 @@ def test_the_gauge_color_changes_at_each_threshold(tmp_path, monkeypatch):
     assert color(262_000) == sl.YELLOW
     assert color(290_999) == sl.YELLOW
     assert color(291_000) == sl.RED
+
+
+def test_the_gauge_reads_the_transcript_before_the_first_stop(
+        tmp_path, monkeypatch):
+    """Verify the gauge shows before any state file, from the transcript.
+
+    Mutation: the transcript fallback dropped, so a long first turn shows
+    no gauge, or the floor taken from the last call instead of the first.
+    Oracle: hand-computed handoff point 50,000 + 200,000 = 250,000 from a
+    transcript whose first call bills 50,000 and last bills 120,000.
+    """
+    monkeypatch.setattr(sl, 'STATE_DIR', str(tmp_path / 'state'))
+    monkeypatch.delenv('HQ_WORK_BUDGET', raising=False)
+    transcript = tmp_path / 't.jsonl'
+    transcript.write_text('\n'.join(
+        json.dumps({'message': {
+            'role': 'assistant',
+            'usage': {'input_tokens': 10, 'cache_read_input_tokens': billed - 10},
+            }})
+        for billed in (50_000, 120_000)) + '\n')
+
+    line = sl.render({
+        'session_id': 's',
+        'transcript_path': str(transcript),
+        'model': {'display_name': 'Opus 5'},
+        'workspace': {'project_dir': '/x/proj'},
+        'context_window': {'total_input_tokens': 120_000},
+        })
+
+    assert line.startswith(f'{sl.GREEN}120K/250K{sl.RESET}')

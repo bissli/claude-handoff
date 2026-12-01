@@ -102,7 +102,7 @@ A plugin cannot set the status line, so this block goes into `~/.claude/settings
 302K/269K  Opus 5.5 myproject:auth-refresh
 ```
 
-The line shows the context against the handoff point. It reads both thresholds from the file the Stop hook writes each turn, so the gauge and the warning agree. It turns amber at the point and red one handoff write past it, and shows no gauge before the session's first Stop. Once the session enters a thread, the slug follows the project name. The glob follows the installed copy across upgrades. For a git clone, the command names `/path/to/clone/scripts/statusline.py` instead.
+The line shows the context against the handoff point. It reads both thresholds from the file the Stop hook writes each turn, so the gauge and the warning agree. It turns amber at the point and red one handoff write past it. Before the session's first Stop writes that file, the line works out both thresholds from the transcript. Once the session enters a thread, the slug follows the project name. The glob follows the installed copy across upgrades. For a git clone, the command names `/path/to/clone/scripts/statusline.py` instead.
 
 ## Terminal commands
 

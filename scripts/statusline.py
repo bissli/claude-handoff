@@ -23,9 +23,10 @@ Notes
   hook this script cannot install itself. Point ``statusLine.command`` in
   settings.json at it; the project README gives the exact block.
 - Both thresholds come from the state file the Stop hook writes each
-  turn, so the gauge and the warning never disagree. Before the first
-  Stop the line shows no gauge, since the line repaints continuously
-  and reads no transcript to find the cycle's first call.
+  turn, so the gauge and the warning never disagree. Until the first
+  Stop writes that file, the line works them out from the transcript
+  with the hook's own functions. A message sent mid-turn joins the
+  running turn, so the first Stop can come late in a session.
 - Ordered by what has to survive truncation. A status line sharing a
   narrow pane is cut from the right, so the two numbers that carry the
   decision lead and the directory - which the shell prompt already shows
@@ -44,6 +45,7 @@ from typing import Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import budget  # noqa: E402  (path must be set before this import resolves)
+import context_budget  # noqa: E402  (path must be set before this import resolves)
 
 STATE_DIR = os.path.expanduser('~/.claude/cache/claude-handoff')
 
@@ -139,6 +141,12 @@ def render(payload: dict[str, Any]) -> str:
         where = f'{where}:{thread}'
     tail = f'{DIM}{label} {where}{RESET}'
     handoff_at, escalate_at = session_state(session)
+    if handoff_at <= 0:
+        _, floor = context_budget.read_transcript(
+            str(payload.get('transcript_path') or ''))
+        if floor > 0:
+            handoff_at = budget.handoff_point(floor)
+            escalate_at = handoff_at + budget.HANDOFF_WRITE_TOKENS
     if context <= 0 or handoff_at <= 0:
         return tail
 
