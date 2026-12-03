@@ -23,6 +23,36 @@ def state_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get('HQ_STATE_DIR', STATE_DIR))
 
 
+def write_atomic(path: pathlib.Path, text: str) -> bool:
+    """Replace path with text by a rename, so a reader never sees a
+    partial file.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        File to replace. A missing directory is created.
+    text : str
+        The whole new content.
+
+    Returns
+    -------
+    bool
+        False when the directory cannot be written.
+    """
+    # The pid in the staging name keeps a subagent and its parent off
+    # one half-written file.
+    staged = path.with_name(f'{path.name}.{os.getpid()}')
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_text(text, encoding='utf-8')
+        os.replace(staged, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            staged.unlink()
+        return False
+    return True
+
+
 def seen_record(session: str) -> pathlib.Path:
     """Path of the file naming the inbox files a session was shown.
 
@@ -52,13 +82,13 @@ def seen_name(name: str) -> bool:
     return not name.startswith('.') and name.isprintable()
 
 
-def read_seen(session: str) -> set[str] | None:
-    """Inbox file names the session was shown, or None when it has no record.
+def read_seen(session: str) -> set[str]:
+    """Inbox file names the session was shown, empty when it has no record.
     """
     try:
         text = seen_record(session).read_text(encoding='utf-8')
     except OSError:
-        return None
+        return set()
     return {name for name in text.splitlines() if name}
 
 
@@ -80,18 +110,22 @@ def write_seen(session: str, names: set[str]) -> bool:
     """
     if session in {'', 'unknown'}:
         return False
-    final = seen_record(session)
-    staged = final.with_name(f'{final.name}.{os.getpid()}')
+    lines = ''.join(f'{name}\n' for name in sorted(names))
+    return write_atomic(seen_record(session), lines)
+
+
+def inbox_names(inbox: pathlib.Path) -> set[str]:
+    """Names of the regular files in inbox that ``seen_name`` passes.
+
+    A missing directory gives an empty set.
+    """
     try:
-        final.parent.mkdir(parents=True, exist_ok=True)
-        lines = ''.join(f'{name}\n' for name in sorted(names))
-        staged.write_text(lines, encoding='utf-8')
-        os.replace(staged, final)
+        return {
+            path.name for path in inbox.iterdir()
+            if seen_name(path.name) and path.is_file()
+            }
     except OSError:
-        with contextlib.suppress(OSError):
-            staged.unlink()
-        return False
-    return True
+        return set()
 
 
 def inbox_lines(folder: pathlib.Path, session: str) -> list[str]:
@@ -115,11 +149,10 @@ def inbox_lines(folder: pathlib.Path, session: str) -> list[str]:
         reached its ``mv``.
     """
     inbox = folder / '.inbox'
+    write_seen(session, inbox_names(inbox))
     if not inbox.is_dir():
-        write_seen(session, set())
         return []
     files = sorted((p.name, p) for p in inbox.iterdir() if p.is_file())
-    write_seen(session, {name for name, _ in files if seen_name(name)})
     lines = []
     for name, path in files:
         if not (name.startswith('.') and name.endswith('.tmp')):
@@ -248,22 +281,7 @@ def record_thread(session: str, slug: str) -> None:
     -----
     - An unwritable cache raises nothing; the status line loses its slug.
     """
-    final = thread_record(session)
-    # Notes:
-    # - The rename keeps a status line that repaints mid-write from
-    #   reading a truncated slug.
-    # - The pid in the staging name keeps a subagent and its parent off
-    #   one half-written file.
-    staged = final.with_name(f'{final.name}.{os.getpid()}')
-    try:
-        final.parent.mkdir(parents=True, exist_ok=True)
-        staged.write_text(f'{slug}\n', encoding='utf-8')
-        os.replace(staged, final)
-    except OSError:
-        try:
-            staged.unlink()
-        except OSError:
-            pass
+    write_atomic(thread_record(session), f'{slug}\n')
 
 
 def clear_thread(session: str, slug: str) -> None:

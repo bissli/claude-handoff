@@ -17,7 +17,7 @@ Notes
   driver's typed wake keeps a loop's thread.
 - A file is new by name, against the names ``hq open`` and ``hq begin``
   listed and the hook announced. A file's ctime cannot serve: a sync
-  tool such as Dropbox moves it after the file lands.
+  tool can move it after the file lands.
 - ``/clear`` leaves a running hook alive under the old session id. The
   claim file is keyed by ``CLAUDE_PID`` so SessionStart can retire it.
 """
@@ -45,20 +45,6 @@ POLL_SECONDS = 2
 # Under the 3600 s timeout in hooks.json, so the watcher ends itself
 # before Claude Code kills it.
 WATCH_SECONDS = 3500
-
-
-def inbox_names(inbox: pathlib.Path) -> set[str]:
-    """Names of the regular files in inbox that ``threads.seen_name`` passes.
-
-    A missing directory gives an empty set.
-    """
-    try:
-        return {
-            path.name for path in inbox.iterdir()
-            if threads.seen_name(path.name) and path.is_file()
-            }
-    except OSError:
-        return set()
 
 
 def notice(slug: str, names: list[str]) -> str:
@@ -134,14 +120,8 @@ def watch(payload: dict[str, Any], claude_pid: str) -> int:
 
     claim = threads.state_dir() / f'{claude_pid}.inbox-watch'
     mine = f'{os.getpid()} {session}\n'
-    staged = claim.with_name(f'{claim.name}.{os.getpid()}')
     # A watcher with no claim could never be retired.
-    try:
-        claim.parent.mkdir(parents=True, exist_ok=True)
-        staged.write_text(mine, encoding='utf-8')
-        os.replace(staged, claim)
-    except OSError:
-        staged.unlink(missing_ok=True)
+    if not threads.write_atomic(claim, mine):
         return 0
 
     deadline = time.monotonic() + WATCH_SECONDS
@@ -155,22 +135,22 @@ def watch(payload: dict[str, Any], claude_pid: str) -> int:
             return 0
         if (folder / storage.DONE_NAME).exists():
             return 0
-        present = inbox_names(folder / '.inbox')
+        present = threads.inbox_names(folder / '.inbox')
         # No record means the session was never shown this inbox, as
         # after hq adopt or open --not-carried, so every file is new.
-        seen = threads.read_seen(session) or set()
+        seen = threads.read_seen(session)
         new = present - seen
-        if not new and seen - present:
-            # A deleted name leaves, so a reply filed again under it
-            # is new.
-            threads.write_seen(session, seen & present)
         if new:
             # A record that cannot be written would announce the same
             # files at every Stop.
-            if not threads.write_seen(session, (seen & present) | new):
+            if not threads.write_seen(session, present):
                 return 0
             print(notice(slug, sorted(new)), file=sys.stderr)
             return 2
+        if seen - present:
+            # A deleted name leaves, so a reply filed again under it
+            # is new.
+            threads.write_seen(session, present)
         time.sleep(POLL_SECONDS)
     return 0
 

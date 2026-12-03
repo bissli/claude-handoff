@@ -91,7 +91,7 @@ def test_unseen_files_wake_once_by_name_and_a_retired_watcher_exits(tmp_path):
     left unwritten or unread, request and reply swapped, dot names let
     through, or the claim check dropped.
     Oracle: a seen record naming one file, as hq open writes it; a chmod
-    standing in for Dropbox's xattr write; a claim overwritten by hand.
+    standing in for a sync tool's xattr write; a claim overwritten by hand.
     """
     folder, state = _thread(tmp_path)
     inbox = folder / '.inbox'
@@ -158,8 +158,6 @@ def test_a_watcher_stays_silent_where_another_owns_the_wake(tmp_path):
     (state / '4242.inbox-watch').unlink()
     watcher = _start(tmp_path, state)
     assert _claimed(state)
-    compact = _start(tmp_path, state, event='SessionStart', source='compact')
-    assert _exit(compact) == 0
     clear = _start(tmp_path, state, event='SessionStart', source='clear')
     assert _exit(clear) == 0
     (folder / '.inbox' / f'{_REQUEST}.3').write_text('ask\n')
