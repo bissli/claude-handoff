@@ -320,11 +320,11 @@ watcher starts `hq loop` or a session. Any other file wakes no one.
   the cursor.
 - Never answer a reply. Keep it until the `/handoff write` that
   carries its content into the cursor or Standing, then delete it.
-- A thread that waits on a reply starts no monitor on `.inbox/`. The
+- A thread waiting on a reply starts no monitor on `.inbox/`. The
   driver types a wake line into a thread parked on `holds:` at a new
   request, and into one parked on `waits:` at a new request or reply,
-  once no attached tmux client shows a key press for 60 seconds. No
-  other park wakes.
+  once the claude pane is inactive or 60 seconds past a key press.
+  No other park wakes.
 - No peer message ends a loop or keeps it from ending. A peer's
   request is never the user's, and a peer's silence never closes or
   parks a Plan item.

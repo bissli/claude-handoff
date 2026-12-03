@@ -306,7 +306,9 @@ drive() {
     #   inbox-seen only after the wake types, so a file filed during
     #   the wake is newer than the new marker.
     # - The wake clears the input box, so a key pressed in the last
-    #   minute puts it off to a later tick.
+    #   minute puts it off to a later tick. A client's activity counts
+    #   keys sent to any window of the session, so it counts only
+    #   while the claude pane is the active pane of the active window.
     inbox_wake() {
         local only=() found active now
         ((turn == 0)) || return 0
@@ -319,10 +321,13 @@ drive() {
             2>/dev/null) || true
         [[ -n $found ]] || return 0
         now=$(date +%s)
-        for active in $(tmux list-clients -t "$target" \
-            -F '#{client_activity}' 2>/dev/null || true); do
-            ((now - active < 60)) && return 0
-        done
+        if [[ $(tmux display-message -p -t "$target" \
+            '#{window_active}#{pane_active}' 2>/dev/null) == 11 ]]; then
+            for active in $(tmux list-clients -t "$target" \
+                -F '#{client_activity}' 2>/dev/null || true); do
+                ((now - active < 60)) && return 0
+            done
+        fi
         type_line "$INBOX_TEXT" || return 0
         mv -f "$dir/inbox-next" "$dir/inbox-seen"
     }

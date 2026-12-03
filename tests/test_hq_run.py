@@ -372,6 +372,7 @@ class _Drive:
             f'case "$*" in send-keys*-l*) [ -e {tmp_path}/send-fails ] && exit 1 ;; esac\n'
             f'case "$*" in send-keys*-l*) [ -x {tmp_path}/on-send ] && {tmp_path}/on-send ;; esac\n'
             f'case "$*" in list-clients*) [ -e {tmp_path}/activity ] && cat {tmp_path}/activity ;; esac\n'
+            f'case "$*" in display-message"|-p|"*) cat {tmp_path}/view 2>/dev/null || echo 11 ;; esac\n'
             'exit 0\n')
         (bin_dir / 'tmux').chmod(0o755)
         self.folder = tmp_path / '.handoff' / 'auth-refresh'
@@ -1174,6 +1175,35 @@ def test_inbox_marker_moves_only_on_a_typed_wake(tmp_path):
         drive.stop()
         assert _wait_for(lambda: len(drive.typed()) == 4)
         assert drive.typed()[1:] == [_loop_text('INBOX_TEXT')] * 3
+    finally:
+        drive.close()
+
+
+def test_inbox_wake_ignores_keys_outside_the_claude_pane(tmp_path):
+    """Verify key activity puts off the wake only while the claude pane
+    is the active pane of the active window.
+
+    Mutation: the pane check dropped, or only one of window_active and
+    pane_active tested.
+    Oracle: fresh activity with the stub reporting 01 (pane active in a
+    window out of view), then 10 (window in view, other pane active).
+    """
+    drive = _Drive(tmp_path, 10)
+    try:
+        drive.start()
+        drive.stop()
+        assert _wait_for(lambda: '[1/10] auth-refresh waits: Waiting.' in drive.said())
+        (tmp_path / 'activity').write_text(f'{int(time.time()) + 600}\n')
+        (tmp_path / 'view').write_text('01\n')
+        inbox = drive.folder / '.inbox'
+        inbox.mkdir()
+        (inbox / INBOX).write_text('ask\n')
+        assert _wait_for(lambda: len(drive.typed()) == 2)
+        (tmp_path / 'view').write_text('10\n')
+        drive.stop()
+        (inbox / f'{INBOX}.2').write_text('ask again\n')
+        assert _wait_for(lambda: len(drive.typed()) == 3)
+        assert drive.typed()[1:] == [_loop_text('INBOX_TEXT')] * 2
     finally:
         drive.close()
 
