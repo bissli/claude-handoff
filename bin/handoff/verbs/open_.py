@@ -274,7 +274,7 @@ def verb_open(folder: pathlib.Path, anch: dict, argv: argparse.Namespace) -> int
                 f' {dirname}/{folder.name}/ x{counts[dirname]}'
                 ' - correct it at the next write, inside a cycle, never in'
                 ' HANDOFF.md outside one; hq help stale-path has the steps')
-    for line in threads.inbox_lines(folder):
+    for line in threads.inbox_lines(folder, str(anch['session'])):
         print(line)
     # launch removes the directory when the loop ends, so an HQ_LOOP
     # that outlives its loop reads as attended.

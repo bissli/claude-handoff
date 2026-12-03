@@ -16,6 +16,17 @@
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/handoff_stop.py\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/handoff_inbox.py\"",
+            "async": true,
+            "asyncRewake": true,
+            "timeout": 3600
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -35,6 +46,16 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/handoff_nudge.py\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/handoff_inbox.py\""
           }
         ]
       }

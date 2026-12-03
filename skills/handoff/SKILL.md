@@ -293,7 +293,9 @@ thread, where `finish` ends one cycle. Show the output unchanged.
 
 A peer is another thread's session. It reaches this thread by a file
 in `.handoff/<slug>/.inbox/`. `hq open` and `hq begin` print one
-`inbox request:` or `inbox reply:` line per file. At any other time,
+`inbox request:` or `inbox reply:` line per file. A `handoff:` line
+that names new inbox files may start a turn with no prompt from the
+user: handle each named file by the rules below. At any other time,
 list the folder to review it. A name that opens `re-` is a reply, and
 any other is a request. Skip a dot name, but delete a `.tmp` that an
 `inbox abandoned write:` line names.

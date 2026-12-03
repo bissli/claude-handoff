@@ -126,7 +126,7 @@ def _take_lock(
 
     _print_worklist(folder, anch)
     # A peer message filed after open reaches the session here.
-    for line in threads.inbox_lines(folder):
+    for line in threads.inbox_lines(folder, str(anch['session'])):
         print(line)
     # The writing rules reach the agent when it writes, a subagent that
     # never loaded the skill included.

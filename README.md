@@ -60,7 +60,7 @@ Each session in a thread is one cycle. The session reads the cursor, works the p
 - **Parks.** A session with nothing left to do parks the loop. A question, an open dialog, an API error or a hold rings the terminal bell. Any prompt starts the next turn.
 - **Permissions.** The loop's hook denies a permission dialog and tells the session why, up to three a session, so no dialog waits for someone to answer it. The allow list still decides what runs unasked.
 - **Questions.** The session asks the user only before a step that weakens security or stability. It decides every other question itself and files the decision at the next handoff.
-- **Peers.** Threads send each other requests through `.handoff/<slug>/.inbox/`, and a thread parked on a hold or a wait wakes at one.
+- **Peers.** Threads send each other requests through `.handoff/<slug>/.inbox/`, and a thread parked on a hold or a wait wakes at one. A session on a thread outside the loop wakes at any new inbox file, through the plugin's inbox Stop hook.
 
 The loop needs bash 4 or later, `tmux` and `jq`. The `/hq-loop` skill sets a thread up for the loop, adds the optional measure probe, and diagnoses a loop that stalls. [Unattended runs](docs/loop.md) holds the full rules.
 

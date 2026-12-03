@@ -888,9 +888,10 @@ def test_stop_keeps_the_band_message(monkeypatch, capsys, tmp_path):
     config = json.loads((_REPO / 'hooks' / 'hooks.json').read_text())
     stop = [h['command'] for entry in config['hooks']['Stop']
             for h in entry['hooks']]
-    assert len(stop) == 2
+    assert len(stop) == 3
     assert stop[0].endswith('scripts/context_budget.py"')
     assert stop[1].endswith('scripts/handoff_stop.py"')
+    assert stop[2].endswith('scripts/handoff_inbox.py"')
     pre = config['hooks']['PreToolUse']
     assert len(pre) == 1
     assert pre[0]['matcher'] == 'Edit|Write|NotebookEdit|Bash'
