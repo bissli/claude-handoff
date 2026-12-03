@@ -298,27 +298,36 @@ drive() {
         sent=$((sent < 0 ? 0 : sent))
     }
 
+    inbox_names() {
+        local path
+        for path in "$folder"/.inbox/*; do
+            [[ -f $path ]] && printf '%s\n' "${path##*/}"
+        done
+        return 0
+    }
+
     # Notes:
-    # - ctime, because mv and a sync tool such as Dropbox keep a
-    #   file's mtime. -newercm, since BSD -cnewer reads the
-    #   marker's ctime, which the mv below resets.
-    # - inbox-next is touched before the find and moved over
-    #   inbox-seen only after the wake types, so a file filed during
-    #   the wake is newer than the new marker.
+    # - Newness goes by name, since a sync tool can move a file's
+    #   ctime after it lands.
+    # - The record takes the names found before the wake types, so a
+    #   file filed during the wake wakes the next park.
     # - The wake clears the input box, so a key pressed in the last
     #   minute puts it off to a later tick. A client's activity counts
     #   keys sent to any window of the session, so it counts only
     #   while the claude pane is the active pane of the active window.
     inbox_wake() {
-        local only=() found active now
+        local names name found='' active now
         ((turn == 0)) || return 0
         [[ $park == hold || $park == waits ]] || return 0
         [[ -e $folder/.hq.lock || -e $dir/ruling ]] && return 0
-        [[ $park == hold ]] && only=('!' -name 're-*')
-        touch "$dir/inbox-next"
-        found=$(find "$folder/.inbox" -maxdepth 1 -type f ! -name '.*' \
-            ${only[@]+"${only[@]}"} -newercm "$dir/inbox-seen" -print -quit \
-            2>/dev/null) || true
+        names=$(inbox_names)
+        while IFS= read -r name; do
+            [[ -z $name || ($park == hold && $name == re-*) ]] && continue
+            if ! grep -qxF -e "$name" "$dir/inbox-seen"; then
+                found=$name
+                break
+            fi
+        done <<<"$names"
         [[ -n $found ]] || return 0
         now=$(date +%s)
         if [[ $(tmux display-message -p -t "$target" \
@@ -329,7 +338,7 @@ drive() {
             done
         fi
         type_line "$INBOX_TEXT" || return 0
-        mv -f "$dir/inbox-next" "$dir/inbox-seen"
+        printf '%s\n' "$names" >"$dir/inbox-seen"
     }
 
     cycle_end() {
@@ -432,8 +441,8 @@ drive() {
 
     launch_cycle=$(thread_cycle)
     base=$launch_cycle
-    # A refused first read would leave the inbox with no marker.
-    touch "$dir/inbox-seen"
+    # A refused first read would leave the inbox with no record.
+    inbox_names >"$dir/inbox-seen"
 
     tick_due=$((SECONDS + TICK_SECS))
     while alive; do
@@ -528,7 +537,7 @@ drive() {
             if ((read_due > 0 && SECONDS >= read_due)); then
                 read_due=0 turn=0
                 if type_line "/handoff read $slug"; then
-                    touch "$dir/inbox-seen"
+                    inbox_names >"$dir/inbox-seen"
                 fi
             fi
             if ((stop_due > 0 && SECONDS >= stop_due)); then

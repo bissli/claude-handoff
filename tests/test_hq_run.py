@@ -1062,9 +1062,9 @@ INBOX = 'beta-auth-20260101T000000000000000Z.md'
 
 def test_inbox_request_wakes_a_hold_and_a_reply_does_not(tmp_path):
     """Verify at a hold a reply wakes nothing, a request wakes the session
-    once, and the moved marker keeps the next hold park asleep.
+    once, and the rewritten record keeps the next hold park asleep.
 
-    Mutation: the re-* filter dropped at hold, the marker left in place
+    Mutation: the re-* filter dropped at hold, the record left alone
     after the wake, or the hold left out of the wake parks.
     Oracle: a reply then a request filed after the read; the typed lines
     counted across a tick after each.
@@ -1095,8 +1095,9 @@ def test_inbox_wakes_waits_on_a_renamed_reply_and_no_other_park(tmp_path):
     and a request wakes neither an error park nor a session that waits
     on a task before its write.
 
-    Mutation: -newer in place of -newercm, or a park other than hold and
-    the final waits let through, such as the write-bound waits.
+    Mutation: newness judged by mtime, the re-* filter applied at waits,
+    or a park other than hold and the final waits let through, such as
+    the write-bound waits.
     Oracle: os.utime to 2001 before the rename; a StopFailure park, and
     a budget band with a task running.
     """
@@ -1131,15 +1132,15 @@ def test_inbox_wakes_waits_on_a_renamed_reply_and_no_other_park(tmp_path):
         drive.close()
 
 
-def test_inbox_marker_moves_only_on_a_typed_wake(tmp_path):
+def test_inbox_record_changes_only_on_a_typed_wake(tmp_path):
     """Verify a missing .inbox/ keeps the driver running, key activity
-    and a refused type leave the marker alone, and a file filed while
+    and a refused type leave the record alone, and a file filed while
     the wake types wakes the next park.
 
-    Mutation: the || true dropped from the find, the activity guard
-    dropped, the marker moved before type_line, or inbox-seen touched
-    after the wake in place of moving inbox-next over it.
-    Oracle: the marker's mtime around each refusal; an on-send stub
+    Mutation: the return 0 dropped from inbox_names, the activity guard
+    dropped, the record written before type_line, or the record read
+    from the inbox after the wake in place of the names the wake found.
+    Oracle: the record's mtime around each refusal; an on-send stub
     that files a second request while the wake line types.
     """
     drive = _Drive(tmp_path, 10)
@@ -1149,20 +1150,20 @@ def test_inbox_marker_moves_only_on_a_typed_wake(tmp_path):
         assert _wait_for(lambda: '[1/10] auth-refresh waits: Waiting.' in drive.said())
         time.sleep(6)
         assert drive.driver.poll() is None
-        marker = drive.driver_dir / 'inbox-seen'
-        seen = marker.stat().st_mtime_ns
+        record = drive.driver_dir / 'inbox-seen'
+        seen = record.stat().st_mtime_ns
         (tmp_path / 'activity').write_text(f'{int(time.time())}\n')
         inbox = drive.folder / '.inbox'
         inbox.mkdir()
         (inbox / INBOX).write_text('ask\n')
         time.sleep(6)
         assert drive.typed() == [READ]
-        assert marker.stat().st_mtime_ns == seen
+        assert record.stat().st_mtime_ns == seen
         # The stub logs the refused line before it fails.
         (tmp_path / 'send-fails').write_text('')
         (tmp_path / 'activity').write_text(f'{int(time.time()) - 120}\n')
         assert _wait_for(lambda: drive.rang('could not type') == 1)
-        assert marker.stat().st_mtime_ns == seen
+        assert record.stat().st_mtime_ns == seen
         (tmp_path / 'send-fails').unlink()
         on_send = tmp_path / 'on-send'
         on_send.write_text(
@@ -1171,10 +1172,37 @@ def test_inbox_marker_moves_only_on_a_typed_wake(tmp_path):
         drive.stop()
         assert _wait_for(lambda: len(drive.typed()) == 3)
         assert (inbox / f'{INBOX}.2').exists()
-        assert _wait_for(lambda: marker.stat().st_mtime_ns > seen)
+        assert _wait_for(lambda: record.stat().st_mtime_ns > seen)
         drive.stop()
         assert _wait_for(lambda: len(drive.typed()) == 4)
         assert drive.typed()[1:] == [_loop_text('INBOX_TEXT')] * 3
+    finally:
+        drive.close()
+
+
+def test_inbox_wake_skips_an_announced_file_whose_ctime_moves(tmp_path):
+    """Verify a file the wake announced wakes no later park when its
+    ctime moves, as a sync tool moves it after the file lands.
+
+    Mutation: newness judged by ctime against a marker in place of the
+    recorded names.
+    Oracle: chmod on the announced file after the wake, then a second
+    waits park held across a tick.
+    """
+    drive = _Drive(tmp_path, 10)
+    try:
+        drive.start()
+        drive.stop()
+        assert _wait_for(lambda: '[1/10] auth-refresh waits: Waiting.' in drive.said())
+        inbox = drive.folder / '.inbox'
+        inbox.mkdir()
+        (inbox / INBOX).write_text('ask\n')
+        assert _wait_for(lambda: len(drive.typed()) == 2)
+        time.sleep(1)
+        (inbox / INBOX).chmod(0o600)
+        drive.stop()
+        time.sleep(QUIET + 6)
+        assert len(drive.typed()) == 2
     finally:
         drive.close()
 
