@@ -1,6 +1,6 @@
 {
   "name": "claude-handoff",
-  "version": "0.12.6",
+  "version": "0.12.7",
   "description": "Carries one task across many Claude Code sessions: each session hands off to .handoff/<slug>/ at a work budget, the next resumes, and hq loop runs the cycle unattended",
   "author": {
     "name": "bissli"
